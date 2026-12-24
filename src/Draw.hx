@@ -1,4 +1,4 @@
-package mods.reach_vision;
+package mods.hitboxes_and_reach;
 
 import openfl.display.Shape;
 import openfl.display.Sprite;

@@ -1,4 +1,4 @@
-package mods.reach_vision;
+package mods.hitboxes_and_reach;
 
 import box2D.common.math.B2Vec2;
 import box2D.dynamics.B2Fixture;

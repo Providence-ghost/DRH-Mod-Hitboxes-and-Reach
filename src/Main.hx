@@ -1,4 +1,4 @@
-package mods.reach_vision;
+package mods.hitboxes_and_reach;
 
 import brain.gameObject.GameObject;
 import combat.weapon.ScalingWeaponController;

@@ -1,4 +1,4 @@
-package mods.reach_vision;
+package mods.hitboxes_and_reach;
 
 import actor.ActorGameObject;
 import dungeon.CircleNavCollider;

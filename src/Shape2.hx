@@ -1,4 +1,4 @@
-package mods.reach_vision;
+package mods.hitboxes_and_reach;
 
 /**
  * One piece of an attack's reach, relative to the hero's centre, in world units.
