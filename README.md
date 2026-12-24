@@ -3,8 +3,10 @@
 <!-- drh:show -->
 A mod for Dungeon Rampage Haxe, made from DRH-Mods-Template.
 
-Features
+Features:
 -
+
+
 
 -Friendly and Enemies Hitboxes
 -
@@ -16,6 +18,6 @@ Charms, Flame Pulse Runes and Meteor Orb)
 -Dash prediction  (shows where you're gonna land if used an weapon that changes your position) 
 -
 -Mini-bosses attack prediction bar  (shows the real mini-bosses attack time when attack animation starts)
-
+-
 
 <!-- /drh:show -->
