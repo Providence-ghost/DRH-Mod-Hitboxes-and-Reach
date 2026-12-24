@@ -7,10 +7,14 @@ Features
 -
 
 -Friendly and Enemies Hitboxes
+-
 -Player Reach vision for charged attacks  (shows the range of the charged attacks, only available for: Heavy Hammer, Muramasa, Scrolls,
-Charms, Flame Pulse Runes and Meteor Orb)
--Enemies reach vision  (shows the range of the enemies attacks)
--Dash prediction  (shows where you're gonna land if used an weapon that changes your position)
+Charms, Flame Pulse Runes and Meteor Orb) 
+-
+-Enemies reach vision  (shows the range of the enemies attacks) 
+-
+-Dash prediction  (shows where you're gonna land if used an weapon that changes your position) 
+-
 -Mini-bosses attack prediction bar  (shows the real mini-bosses attack time when attack animation starts)
 
 
