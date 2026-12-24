@@ -1,6 +1,7 @@
 # Hitboxes and Reach
 
 <!-- drh:show -->
+This mod as been entirely created by Claude
 A mod for Dungeon Rampage Haxe, made from DRH-Mods-Template.
 
 Features:
