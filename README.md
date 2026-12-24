@@ -21,4 +21,9 @@ Charms, Flame Pulse Runes and Meteor Orb)
 -Mini-bosses attack prediction bar  (shows the real mini-bosses attack time when attack animation starts)
 -
 
+
+
+https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/ec21fb539fb0aa9a8de43eba97358bc1d72a3276/images/preview.png
+
+
 <!-- /drh:show -->
