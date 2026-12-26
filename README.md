@@ -7,18 +7,20 @@ A mod for Dungeon Rampage Haxe, made from DRH-Mods-Template.
 Features:
 -
 
-
-
--Friendly and Enemies Hitboxes
+-Hitboxes of players and enemies. One changes color when it is in reach of an attack.
 -
--Player Reach vision for charged attacks  (shows the range of the charged attacks, only available for: Heavy Hammer, Muramasa, Scrolls,
-Charms, Flame Pulse Runes and Meteor Orb) 
+-Your reach, cut at walls, for the charged attacks of hammers, Muramasa, scrolls, charms, Flame Pulse Rune and Meteor Orb.
 -
--Enemies reach vision  (shows the range of the enemies attacks) 
+-Enemy reach, and the path of their arrows and magic.
 -
--Dash prediction  (shows where you're gonna land if used an weapon that changes your position) 
+-Dash dots: where a weapon that moves you would take you.
 -
--Mini-bosses attack prediction bar  (shows the real mini-bosses attack time when attack animation starts)
+-Miniboss bars: how long until the attack really hits.
+-
+-Bomb warnings: the blast area of a bomb and its countdown.
+-
+F6 hides or shows everything (change it under CONTROLS). Each part, its color and its opacity are in the MODS tab.
+Made with Claude.
 -
 
 
