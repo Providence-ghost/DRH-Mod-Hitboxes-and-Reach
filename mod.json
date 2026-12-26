@@ -1,8 +1,8 @@
 {
-  "id": "reach_vision",
+  "id": "hitboxes_and_reach",
   "name": "Hitboxes and Reach",
-  "description": "Shows attack reach and hitboxes for heroes and enemies, and the delay animation-attack of minibosses.",
-  "version": "1.0.0",
+  "description": "Shows the hitboxes and attack reach of heroes and enemies, and when a miniboss's attack will land.",
+  "version": "1.0.3",
   "author": "Providence-Ghost",
   "api": "1.5",
   "drh": "21",

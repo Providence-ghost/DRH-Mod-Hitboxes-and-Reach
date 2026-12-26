@@ -8,7 +8,7 @@ import gameMasterDictionary.GMAttack;
 import openfl.display.Shape;
 import openfl.display.Sprite;
 
-/** An enemy: its hitbox, its attack reach, and a miniboss's wind-up bar. */
+/** An enemy: its hitbox, its attack reach, and a miniboss's or a bomb's countdown bar. */
 class Foe {
 	public var npc:NPCGameObject;
 	public var body:Body = new Body();
@@ -29,11 +29,16 @@ class Foe {
 	var prefs:Prefs;
 	/** A miniboss or a boss. */
 	public var big:Bool;
+	/** A bomb or a mine. */
+	public var bomb:Bool;
+	/** Whether the bomb has gone off. */
+	var spent:Bool = false;
 	var script:ScriptTimeline;
 	var lastFrame:Int = 0;
 	var firstHit:Int = -1;
 	var lastHit:Int = -1;
-	var aim:Int = 0;
+	/** The heading `shapes` was drawn for; -9999, which no heading is, to draw again. */
+	var aim:Int = -9999;
 	/** The frames on which the attack fires a shot, and how many are still to come. */
 	var shotFrames:Array<Int> = [];
 	var toFire:Int = 0;
@@ -48,7 +53,17 @@ class Foe {
 		this.prefs = prefs;
 		// The game gives a health bar to minibosses and bosses.
 		big = npc.gmNpc != null && npc.gmNpc.HasHealthbar;
+		var kind:String = npc.gmNpc != null ? npc.gmNpc.Constant : null;
+		bomb = isBomb(kind);
 		bar.visible = false;
+	}
+
+	/** Death bombs, freeze bombs, mines and the like, by their name in the game's data. */
+	static function isBomb(kind:String):Bool {
+		// The heroes' own thrown bombs hurt enemies, not you.
+		if (kind == null || kind.indexOf("CONSUMABLE_") == 0 || kind.indexOf("PARTY_BOMB") == 0)
+			return false;
+		return kind.indexOf("BOMB") >= 0 || kind.indexOf("MINE_PLACEABLE") >= 0 || kind == "GARLIC_NUKE_PLACEABLE";
 	}
 
 	/** Has the reach and the hitbox drawn again at the next frame. */
@@ -63,6 +78,7 @@ class Foe {
 		script = null;
 		bar.visible = false;
 		resting = false;
+		aim = -9999;
 		if (shapes.length == 0)
 			return;
 		shapes = [];
@@ -78,6 +94,10 @@ class Foe {
 			var json:Dynamic = @:privateAccess playing.mScriptJson;
 			if (json != null)
 				frames = json.frames;
+		}
+		if (bomb && prefs.bombs) {
+			watchBomb(reach, playing, frames);
+			return;
 		}
 		if (frames == null) {
 			script = null;
@@ -108,10 +128,42 @@ class Foe {
 			aim = heading;
 			var attack:GMAttack = @:privateAccess playing.mCurrentGMAttack;
 			shapes = reach.readEnemy(npc, attack, frames, heading, frame, big ? 0 : shotLength);
-			draw(prefs.enemyColor);
+			draw(true);
 		}
 		place();
 		showWindUp(frame);
+	}
+
+	/**
+	 * A bomb is a danger as soon as it lies there: its blast shows at once, in the danger color, and
+	 * the bar once its fuse burns.
+	 */
+	function watchBomb(reach:Reach, playing:ScriptTimeline, frames:Array<Dynamic>):Void {
+		var frame:Int = 0;
+		bar.visible = false;
+		if (frames != null) {
+			frame = @:privateAccess playing.mLastExecutedFrame;
+			if (playing != script || frame < lastFrame) {
+				script = playing;
+				timing(frames);
+			}
+			lastFrame = frame;
+			if (firstHit >= 0 && frame > lastHit)
+				spent = true;
+		}
+		if (spent) {
+			hide();
+			return;
+		}
+		resting = false;
+		if (aim == -9999) {
+			aim = 0;
+			shapes = reach.readBomb(npc);
+			draw(true);
+		}
+		place();
+		if (frames != null)
+			showWindUp(frame);
 	}
 
 	/** Shows what the enemy could hit from where it stands, facing where it faces. */
@@ -130,7 +182,7 @@ class Foe {
 			aim = heading;
 			armed = weapons;
 			shapes = reach.readIdle(npc, heading);
-			draw(prefs.idleColor);
+			draw(false);
 		}
 		place();
 	}
@@ -145,9 +197,10 @@ class Foe {
 		gas.y = y;
 	}
 
-	function draw(color:Int):Void {
-		Draw.shapes(danger, [for (shape in shapes) if (!shape.fart) shape], color);
-		Draw.shapes(gas, [for (shape in shapes) if (shape.fart) shape], prefs.fartColor);
+	/** Purple, and yellow for a fart, until the attack starts: then all of it takes the danger color. */
+	function draw(attacking:Bool):Void {
+		Draw.shapes(danger, [for (shape in shapes) if (!shape.fart) shape], attacking ? prefs.dangerColor : prefs.idleColor);
+		Draw.shapes(gas, [for (shape in shapes) if (shape.fart) shape], attacking ? prefs.dangerColor : Prefs.FART_COLOR);
 	}
 
 	function current():ScriptTimeline {
@@ -193,7 +246,7 @@ class Foe {
 	/** A bar under the enemy that empties as the first hit gets closer. */
 	function showWindUp(frame:Int):Void {
 		var left:Float = firstHit > 0 ? 1 - Math.max(0, frame) / firstHit : 0;
-		bar.visible = prefs.bar && big && left > 0;
+		bar.visible = left > 0 && (big ? prefs.bar : bomb && prefs.bombs);
 		if (!bar.visible)
 			return;
 		var bodies = npc.navCollisions;
@@ -204,7 +257,7 @@ class Foe {
 		g.beginFill(0x000000, 0.7);
 		g.drawRect(-width / 2 - 2, -2, width + 4, 14);
 		g.endFill();
-		g.beginFill(prefs.barColor);
+		g.beginFill(Prefs.BAR_COLOR);
 		g.drawRect(-width / 2, 0, width * left, 10);
 		g.endFill();
 		bar.x = x;

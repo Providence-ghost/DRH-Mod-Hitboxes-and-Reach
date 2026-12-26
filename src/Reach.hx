@@ -28,6 +28,10 @@ class Reach {
 	var out:Array<Shape2>;
 	var heading:Float = 0;
 	var scale:Float = 1;
+	/** The attacker's own size, which also pushes its hits further ahead. */
+	var size:Float = 1;
+	/** Whether a hit made through a spawned actor is followed: the hammers'. */
+	var spawns:Bool = false;
 	/** Leaves out shots and magic: set for enemies, not for your own weapon. */
 	var closeOnly:Bool = false;
 	/** Whether `yOffset` puts a hit to the side of the aim: the Meteor Orb's charged attack. */
@@ -64,10 +68,13 @@ class Reach {
 		this.heading = heading;
 		closeOnly = false;
 		sideways = false;
+		size = hero.actorData.scale;
 		out = [];
 		var weapon:WeaponGameObject = controller.weapon;
 		var data:GMWeaponItem = weapon.weaponData;
 		scale = weapon.collisionScale();
+		var type:String = data.MasterType;
+		spawns = type == "HAMMER_TYPE";
 		shots = 1;
 		spread = 0;
 		shotRange = 0;
@@ -115,13 +122,14 @@ class Reach {
 	/** The weapons whose reach is shown, traps aside. */
 	static function hasReach(weapon:WeaponGameObject, data:GMWeaponItem):Bool {
 		var type:String = data.MasterType;
-		if (type == "SCROLL_TYPE" || type == "DRAGON_CHARM_TYPE")
+		// Every hammer: Heavy Hammer, Heavier Hammer, War Mallet and Battle Hammer.
+		if (type == "SCROLL_TYPE" || type == "DRAGON_CHARM_TYPE" || type == "HAMMER_TYPE")
 			return true;
 		var constant:String = data.Constant;
 		// Muramasa is the legendary Regular Katana.
 		if (constant == "HERO_REGULAR_KATANA")
 			return weapon.legendaryModifier != null;
-		return constant == "HERO_HEAVY_HAMMER" || constant == "HERO_FLAME_PULSE_RUNE" || constant == "HERO_FLAME_METEOR_ORB";
+		return constant == "HERO_FLAME_PULSE_RUNE" || constant == "HERO_FLAME_METEOR_ORB";
 	}
 
 	/** A charge weapon is a subclass of a scaling one, but releases without any scaling. */
@@ -174,6 +182,24 @@ class Reach {
 		if (legs != 1)
 			legKey = null;
 		// Less than the hero's own width: a step, not a change of place.
+		return far[0] * far[0] + far[1] * far[1] < 45 * 45 ? null : far;
+	}
+
+	/**
+	 * Where the tap attack takes the hero, for the Long Sword alone: the only weapon whose tap goes
+	 * the opposite way to its charged attack. Null for the others. Call before `destination`,
+	 * which sets `legKey`.
+	 */
+	public function tapDestination(controller:WeaponController, heading:Float):Array<Float> {
+		var attacks:Array<Dynamic> = controller.weapon.weaponData.AttackArray;
+		if (attacks == null || attacks.length == 0)
+			return null;
+		var tap:String = attacks[0];
+		if (tap != "IMPALE_DASH_BACK")
+			return null;
+		var at:Array<Float> = [0.0, 0.0];
+		var far:Array<Float> = [0.0, 0.0];
+		move(tap, heading, 0, 0, at, far, 0);
 		return far[0] * far[0] + far[1] * far[1] < 45 * 45 ? null : far;
 	}
 
@@ -235,8 +261,8 @@ class Reach {
 	static function setLength(constant:String):Float {
 		if (constant == "KATANA_SHADOW_SLASH") // Light Katana, Kusanagi
 			return 300;
-		if (constant == "IMPALE_DASH_FORWARD") // Long Sword
-			return 300;
+		if (constant == "IMPALE_DASH_FORWARD" || constant == "IMPALE_DASH_BACK") // Long Sword, charged and tap
+			return 350;
 		return 0;
 	}
 
@@ -249,6 +275,8 @@ class Reach {
 		actor = enemy;
 		this.heading = heading;
 		sideways = false;
+		spawns = false;
+		size = enemy.actorData.scale;
 		out = [];
 		// A buff, as a tiger's howl, cannot hurt you.
 		if (friendlyAttack(attack))
@@ -317,6 +345,8 @@ class Reach {
 		out = [];
 		closeOnly = true;
 		sideways = false;
+		spawns = false;
+		size = enemy.actorData.scale;
 		dashLength = 0;
 		dashTime = 0;
 		var own:Map<String, Bool> = ownAttacks(enemy);
@@ -346,12 +376,40 @@ class Reach {
 		return unique(out);
 	}
 
+	/** The blast of a bomb or a mine, around it. The data calls some of them magic: all of it counts. */
+	public function readBomb(bomb:NPCGameObject):Array<Shape2> {
+		actor = bomb;
+		heading = 0;
+		closeOnly = false;
+		sideways = false;
+		spawns = false;
+		size = bomb.actorData.scale;
+		shots = 1;
+		spread = 0;
+		shotRange = 0;
+		dashLength = 0;
+		dashTime = 0;
+		var weapon:WeaponGameObject = bomb.currentWeapon;
+		scale = weapon != null ? weapon.collisionScale() : 1;
+		out = [];
+		var own:Map<String, Bool> = ownAttacks(bomb);
+		if (own != null) {
+			for (constant in own.keys())
+				addAttack(constant, true);
+		}
+		return unique(out);
+	}
+
 	/**
 	 * Enemies share weapons that list more attacks than each of them uses: a Brute's club also holds
 	 * the long-range attack of the stronger Brutes. The enemy's own list is in the game's data,
 	 * `Attack1` and on, which the game does not copy to its `GMNpc`. Null when it has none.
 	 */
 	function ownAttacks(enemy:NPCGameObject):Map<String, Bool> {
+		return enemy.gmNpc == null ? null : attacksOf(enemy.gmNpc.Constant);
+	}
+
+	function attacksOf(npc:String):Map<String, Bool> {
 		if (attackLists == null) {
 			attackLists = new Map();
 			var json:Dynamic = facade.gameMasterJson;
@@ -370,7 +428,7 @@ class Reach {
 					attackLists.set(Std.string(row.Constant), list);
 			}
 		}
-		return enemy.gmNpc == null ? null : attackLists.get(enemy.gmNpc.Constant);
+		return attackLists.get(npc);
 	}
 
 	static function friendlyAttack(attack:GMAttack):Bool {
@@ -475,11 +533,45 @@ class Reach {
 				} else if (type == "projectile" && !closeOnly) {
 					var moved:Float = dashed(at, dashStart, distance, duration);
 					addShots(action, attack, Math.cos(dashAngle) * moved, Math.sin(dashAngle) * moved);
+				} else if (type == "spawnNpcForAttack" && spawns) {
+					var moved:Float = dashed(at, dashStart, distance, duration);
+					addSpawn(action, Math.cos(dashAngle) * moved, Math.sin(dashAngle) * moved);
 				} else if (type == "queueAttack" && followQueued) {
 					addAttack(action.attackName, false);
 				}
 			}
 		}
+	}
+
+	/**
+	 * War Mallet and Battle Hammer do not hit by themselves: their swing spawns a fissure just ahead,
+	 * and the fissure's own attack is what hits. It has its own size, not your weapon's.
+	 */
+	function addSpawn(action:Dynamic, movedX:Float, movedY:Float):Void {
+		var own:Map<String, Bool> = attacksOf(action.spawnname);
+		if (own == null)
+			return;
+		var radians:Float = heading * Math.PI / 180;
+		var ahead:Float = number(action.offset);
+		var x:Float = movedX + Math.cos(radians) * ahead;
+		var y:Float = movedY + Math.sin(radians) * ahead;
+		var weaponScale:Float = scale;
+		var heroSize:Float = size;
+		scale = 1;
+		size = 1;
+		spawns = false;
+		var first:Int = out.length;
+		for (constant in own.keys())
+			addAttack(constant, false);
+		for (i in first...out.length) {
+			// Through a typed local: the game's script compiler cannot add to a field of `out[i]`.
+			var piece:Shape2 = out[i];
+			piece.x = piece.x + x;
+			piece.y = piece.y + y;
+		}
+		scale = weaponScale;
+		size = heroSize;
+		spawns = true;
 	}
 
 	/** As the game's data labels the attack. */
@@ -499,11 +591,11 @@ class Reach {
 	function addHit(action:Dynamic, movedX:Float, movedY:Float):Void {
 		var radians:Float = heading * Math.PI / 180;
 		// As the game does: only `xOffset` turns with the heading.
-		var forward:Float = number(action.xOffset) * scale * actor.actorData.scale;
+		var forward:Float = number(action.xOffset) * scale * size;
 		var x:Float = movedX + Math.cos(radians) * forward + number(action.xGlobalOffset) * scale;
 		var y:Float = movedY + Math.sin(radians) * forward + number(action.yGlobalOffset) * scale;
 		if (sideways) {
-			var side:Float = number(action.yOffset) * scale * actor.actorData.scale;
+			var side:Float = number(action.yOffset) * scale * size;
 			x -= Math.sin(radians) * side;
 			y += Math.cos(radians) * side;
 		}

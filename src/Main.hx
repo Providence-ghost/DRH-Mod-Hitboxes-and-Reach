@@ -39,9 +39,10 @@ class Main extends Mod {
 	var foes:Map<String, Foe> = new Map();
 
 	var world:Sprite = new Sprite();
-	// Bottom to top.
-	var dangers:Sprite = new Sprite();
-	var farts:Sprite = new Sprite();
+	// Bottom to top. Enemies that are not attacking, their farts first, then every attack under way.
+	var idleGas:Sprite = new Sprite();
+	var idleAreas:Sprite = new Sprite();
+	var attacks:Sprite = new Sprite();
 	var reachArt:Sprite = new Sprite();
 	/** Your reach and its charge outline, cut at walls together. */
 	var reachLayer:Sprite = new Sprite();
@@ -65,13 +66,17 @@ class Main extends Mod {
 	var cutX:Float = 0;
 	var cutY:Float = 0;
 	var cutAge:Int = 0;
-	/** Where your attack would take you. */
-	var spot:Shape = new Shape();
+	/** Where your attack would take you: the dots, placed around the hero. */
+	var spot:Sprite = new Sprite();
+	var mainDot:Shape = new Shape();
+	/** The Long Sword's tap, which dashes the other way. */
+	var tapDot:Shape = new Shape();
 
 	var reach:Reach;
 	var shapes:Array<Shape2> = [];
 	var shapesKey:String = "";
 	var moveTo:Array<Float>;
+	var tapTo:Array<Float>;
 	// The dash being measured.
 	var dashKey:String;
 	var dashFrom:Array<Float>;
@@ -86,12 +91,15 @@ class Main extends Mod {
 		world.mouseEnabled = false;
 		world.mouseChildren = false;
 		// Drawn as one picture, then made see-through: areas that overlap do not get darker.
-		dangers.cacheAsBitmap = true;
-		farts.cacheAsBitmap = true;
-		dangers.addChild(lanes);
-		// Under the purple, so that a Brute's circle stays purple where the fart crosses it.
-		world.addChild(farts);
-		world.addChild(dangers);
+		idleGas.cacheAsBitmap = true;
+		idleAreas.cacheAsBitmap = true;
+		attacks.cacheAsBitmap = true;
+		attacks.addChild(lanes);
+		// The farts under the purple, so that a Brute's circle stays purple where the fart crosses it.
+		world.addChild(idleGas);
+		world.addChild(idleAreas);
+		// Above every idle area, so that no purple hides an attack.
+		world.addChild(attacks);
 		reachLayer.addChild(reachArt);
 		reachLayer.addChild(outline);
 		world.addChild(reachLayer);
@@ -99,6 +107,8 @@ class Main extends Mod {
 		world.addChild(bodies);
 		world.addChild(bars);
 		spot.visible = false;
+		spot.addChild(mainDot);
+		spot.addChild(tapDot);
 		world.addChild(spot);
 		prefs = new Prefs(ctx, applyPrefs);
 		applyPrefs();
@@ -115,16 +125,12 @@ class Main extends Mod {
 		reachArt.alpha = prefs.reachAlpha;
 		// The charge outline follows the reach's opacity, well above it so that it can just be told apart.
 		outline.alpha = Math.min(1, prefs.reachAlpha + 0.45);
-		dangers.visible = prefs.enemy;
-		dangers.alpha = prefs.enemyAlpha;
-		farts.visible = prefs.enemy;
-		farts.alpha = prefs.fartAlpha;
-		bodies.visible = prefs.hitboxes;
+		idleGas.alpha = prefs.enemyAlpha;
+		idleAreas.alpha = prefs.enemyAlpha;
+		attacks.alpha = prefs.enemyAlpha;
 		bodies.alpha = prefs.hitboxAlpha;
-		spot.graphics.clear();
-		spot.graphics.beginFill(prefs.youColor);
-		spot.graphics.drawCircle(0, 0, 14);
-		spot.graphics.endFill();
+		drawDot(mainDot);
+		drawDot(tapDot);
 		// Drawings are only rebuilt when something moves: have them redone in the new colors.
 		shapesKey = "";
 		for (foe in foes) {
@@ -135,6 +141,13 @@ class Main extends Mod {
 			var entry:Ally = ally;
 			entry.body.redraw();
 		}
+	}
+
+	function drawDot(dot:Shape):Void {
+		dot.graphics.clear();
+		dot.graphics.beginFill(prefs.youColor);
+		dot.graphics.drawCircle(0, 0, 14);
+		dot.graphics.endFill();
 	}
 
 	override public function ready(ctx:Context):Void {
@@ -192,10 +205,7 @@ class Main extends Mod {
 		var foe:Foe = foes.get(key);
 		if (foe == null || foe.npc != object)
 			return;
-		if (foe.layered >= 0) {
-			dangers.removeChild(foe.danger);
-			farts.removeChild(foe.gas);
-		}
+		unlayer(foe);
 		bodies.removeChild(foe.body.art);
 		bars.removeChild(foe.bar);
 		foes.remove(key);
@@ -217,8 +227,12 @@ class Main extends Mod {
 	function update():Void {
 		var playing:Bool = hero != null && !hero.isDestroyed;
 		world.visible = playing && !hidden;
-		if (!playing)
+		// Hidden with the key: nothing is computed either.
+		if (!playing || hidden) {
+			// A dash half seen must not be measured later.
+			dashFrom = null;
 			return;
+		}
 		if (world.parent == null)
 			facade.sceneGraphManager.addChild(world, WORLD_LAYER);
 
@@ -275,7 +289,7 @@ class Main extends Mod {
 		if (changed) {
 			shapesKey = key;
 			shapes = reach.read(hero, controller, heading, charge);
-			Draw.shapes(reachArt, shapes, prefs.reachColor, prefs.orbColor);
+			Draw.shapes(reachArt, shapes, prefs.reachColor, Prefs.ORB_COLOR);
 		}
 		var charged:Bool = chargedAttack(controller);
 		var type:String = weapon.weaponData.MasterType;
@@ -291,7 +305,7 @@ class Main extends Mod {
 	/** Masks your reach with what walls leave in sight. Flame Pulse and Meteor Orb go through them. */
 	function cutAtWalls(weapon:WeaponGameObject, changed:Bool):Void {
 		var constant:String = weapon.weaponData.Constant;
-		if (!prefs.walls || shapes.length == 0 || constant == "HERO_FLAME_PULSE_RUNE"
+		if (shapes.length == 0 || constant == "HERO_FLAME_PULSE_RUNE"
 			|| constant == "HERO_FLAME_METEOR_ORB") {
 			uncut();
 			return;
@@ -374,14 +388,27 @@ class Main extends Mod {
 		// A teleport follows the enemies, so it is worked out every frame.
 		if (shot != null) {
 			moveTo = teleportSpot(shot, heading);
+			tapTo = null;
 			reach.legKey = null;
-		} else if (changed)
+		} else if (changed) {
+			tapTo = reach.tapDestination(controller, heading);
 			moveTo = reach.destination(controller, heading, charge);
-		spot.visible = prefs.dot && moveTo != null;
+		}
+		spot.visible = prefs.dot && (moveTo != null || tapTo != null);
 		if (!spot.visible)
 			return;
-		spot.x = center.x + moveTo[0];
-		spot.y = center.y + moveTo[1];
+		spot.x = center.x;
+		spot.y = center.y;
+		placeDot(mainDot, moveTo);
+		placeDot(tapDot, tapTo);
+	}
+
+	function placeDot(dot:Shape, to:Array<Float>):Void {
+		dot.visible = to != null;
+		if (to == null)
+			return;
+		dot.x = to[0];
+		dot.y = to[1];
 	}
 
 	/**
@@ -490,7 +517,8 @@ class Main extends Mod {
 			var acrossY:Float = dirX * half;
 			var endX:Float = x + dirX * length;
 			var endY:Float = y + dirY * length;
-			g.beginFill(prefs.enemyColor);
+			// A shot in flight is an attack under way.
+			g.beginFill(prefs.dangerColor);
 			g.moveTo(x + acrossX, y + acrossY);
 			g.lineTo(endX + acrossX, endY + acrossY);
 			g.lineTo(endX - acrossX, endY - acrossY);
@@ -511,9 +539,11 @@ class Main extends Mod {
 	function updateFoe(foe:Foe, team:Int, heroX:Float, heroY:Float):Void {
 		var npc:NPCGameObject = foe.npc;
 		var side:Int = npc.team;
-		// Not the heroes' side, not scenery, not the traps that hurt everyone.
-		var hostile:Bool = !npc.isDestroyed && !npc.isDead() && side != team && side != (DBGlobal.TEAM_ENVIRONMENT : Int)
-			&& side != (DBGlobal.TEAM_3 : Int);
+		var bombing:Bool = foe.bomb && prefs.bombs;
+		// Not the heroes' side, not scenery, not the traps that hurt everyone. Bombs count whoever's they are,
+		// unless they are the heroes'.
+		var hostile:Bool = !npc.isDestroyed && !npc.isDead() && side != team
+			&& (bombing || (side != (DBGlobal.TEAM_ENVIRONMENT : Int) && side != (DBGlobal.TEAM_3 : Int)));
 		if (!hostile) {
 			foe.hide();
 			layer(foe, heroX, heroY);
@@ -522,37 +552,51 @@ class Main extends Mod {
 		}
 		foe.watch(reach, laneUnits);
 		layer(foe, heroX, heroY);
-		foe.danger.visible = prefs.idle || !foe.resting;
+		foe.danger.visible = bombing || (prefs.enemy && (prefs.idle || !foe.resting));
 		foe.gas.visible = foe.danger.visible;
+		// A bomb's hitbox shows in the danger color, even though you cannot hit it.
+		if (bombing) {
+			foe.body.show(npc, prefs.dangerColor);
+			return;
+		}
 		if (!npc.isAttackable) {
 			foe.body.art.visible = false;
 			return;
 		}
-		var inReach:Bool = prefs.warnings && foe.body.touchedBy(npc, shapes, heroX, heroY);
+		var inReach:Bool = prefs.targets && foe.body.touchedBy(npc, shapes, heroX, heroY);
 		if (inReach && walled)
 			inReach = walls.clear(hero, heroX, heroY, npc.worldCenter.x, npc.worldCenter.y);
-		foe.body.show(npc, inReach ? prefs.warningColor : prefs.foeColor);
+		// With enemy hitboxes off, a target you can reach still shows.
+		if (!prefs.hitFoes && !inReach) {
+			foe.body.art.visible = false;
+			return;
+		}
+		foe.body.show(npc, inReach ? prefs.dangerColor : prefs.foeColor);
 	}
 
-	/** Puts an enemy's area on screen or takes it off, attacks above idle areas. */
+	/** Puts an enemy's area on screen or takes it off, idle areas below attacks. */
 	function layer(foe:Foe, heroX:Float, heroY:Float):Void {
 		var near:Bool = foe.shapes.length > 0 && Math.abs(foe.x - heroX) < NEAR_X && Math.abs(foe.y - heroY) < NEAR_Y;
 		var level:Int = !near ? -1 : (foe.resting ? 0 : 1);
 		if (level == foe.layered)
 			return;
-		if (level < 0) {
-			dangers.removeChild(foe.danger);
-			farts.removeChild(foe.gas);
-		} else {
-			if (level == 0) {
-				dangers.addChildAt(foe.danger, 0);
-				farts.addChildAt(foe.gas, 0);
-			} else {
-				dangers.addChild(foe.danger);
-				farts.addChild(foe.gas);
-			}
+		unlayer(foe);
+		if (level == 0) {
+			idleAreas.addChild(foe.danger);
+			idleGas.addChild(foe.gas);
+		} else if (level == 1) {
+			attacks.addChild(foe.gas);
+			attacks.addChild(foe.danger);
 		}
 		foe.layered = level;
+	}
+
+	function unlayer(foe:Foe):Void {
+		if (foe.danger.parent != null)
+			foe.danger.parent.removeChild(foe.danger);
+		if (foe.gas.parent != null)
+			foe.gas.parent.removeChild(foe.gas);
+		foe.layered = -1;
 	}
 
 	function updateAlly(ally:Ally):Void {
@@ -561,24 +605,36 @@ class Main extends Mod {
 			ally.body.art.visible = false;
 			return;
 		}
-		var color:Int = actor == hero ? prefs.youColor : prefs.allyColor;
-		for (foe in foes) {
-			var entry:Foe = foe;
-			// A hidden idle area gives no warning.
-			if (prefs.warnings && (prefs.idle || !entry.resting) && entry.shapes.length > 0
-				&& ally.body.touchedBy(actor, entry.shapes, entry.x, entry.y)) {
-				color = prefs.warningColor;
-				break;
+		var mine:Bool = actor == hero;
+		var color:Int = mine ? prefs.youColor : prefs.allyColor;
+		// Shown even with this kind of hitbox off, when there is something to say.
+		var marked:Bool = false;
+		if (mine ? prefs.warnings : prefs.allyWarnings) {
+			for (foe in foes) {
+				var entry:Foe = foe;
+				// Only attacks under way: an enemy's idle area is no warning.
+				if (!entry.resting && entry.shapes.length > 0 && ally.body.touchedBy(actor, entry.shapes, entry.x, entry.y)) {
+					marked = true;
+					break;
+				}
 			}
+			if (prefs.enemy && ally.body.touchedBy(actor, flying, 0, 0))
+				marked = true;
+			if (marked)
+				color = prefs.dangerColor;
 		}
-		if (prefs.warnings && prefs.enemy && ally.body.touchedBy(actor, flying, 0, 0))
-			color = prefs.warningColor;
 		// Comes before a danger warning: only the buff's own shapes count.
-		if (actor != hero && scrollShown && prefs.scrollAllies) {
+		if (!mine && scrollShown && prefs.scrollAllies) {
 			var from = hero.worldCenter;
 			var to = actor.worldCenter;
-			if (ally.body.touchedBy(actor, shapes, from.x, from.y, true) && (!walled || walls.clear(hero, from.x, from.y, to.x, to.y)))
-				color = prefs.scrollColor;
+			if (ally.body.touchedBy(actor, shapes, from.x, from.y, true) && (!walled || walls.clear(hero, from.x, from.y, to.x, to.y))) {
+				color = Prefs.SCROLL_COLOR;
+				marked = true;
+			}
+		}
+		if (!(mine ? prefs.hitSelf : prefs.hitAllies) && !marked) {
+			ally.body.art.visible = false;
+			return;
 		}
 		ally.body.show(actor, color);
 	}
