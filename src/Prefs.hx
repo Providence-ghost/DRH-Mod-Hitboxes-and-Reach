@@ -54,7 +54,7 @@ class Prefs {
 		// Your attack.
 		reachFlag = flag(context, changed, "reach", "Reach: show", "Where your weapon's attack would hit.");
 		reachColorChoice = color(context, changed, "reachColor", "Reach: color", "Blue");
-		reachOpacitySlider = opacity(context, changed, "reachOpacity", "Reach opacity", 30);
+		reachOpacitySlider = opacity(context, changed, "reachOpacity", "Reach opacity", 20);
 		dotFlag = flag(context, changed, "dashDot", "Reach: dash dot", "Where a moving attack would take you.");
 		scrollFlag = flag(context, changed, "scrollAllies", "Reach: mark allies", "Green on allies a heal or speed scroll reaches.");
 
@@ -62,7 +62,7 @@ class Prefs {
 		enemyFlag = flag(context, changed, "enemyReach", "Enemy: reach", "Where enemies can hit. Danger color on attack.");
 		idleFlag = flag(context, changed, "idleReach", "Enemy: when idle", "Also shows it while they are not attacking.");
 		enemyColorChoice = color(context, changed, "enemyColor", "Enemy: idle color", "Purple");
-		enemyOpacitySlider = opacity(context, changed, "enemyOpacity", "Enemy opacity", 40);
+		enemyOpacitySlider = opacity(context, changed, "enemyOpacity", "Enemy opacity", 30);
 		lanesFlag = flag(context, changed, "shotLanes", "Enemy: shot lanes", "Where standard enemies' arrows and magic go.");
 		laneLengthSlider = context.settings.slider("shotLaneLength", "Lane length cm", "Length on your screen.", 2, 20, 1, 8);
 		laneLengthSlider.onChange(function(_) changed());
