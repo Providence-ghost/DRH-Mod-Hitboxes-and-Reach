@@ -23,6 +23,12 @@ class Shape2 {
 	public var tap:Bool = false;
 	/** Part of the stronger Brutes' fart, drawn with its own color and opacity. */
 	public var fart:Bool = false;
+	/** A color of its own, or -1 to take the color of the drawing. */
+	public var tint:Int = -1;
+	/** Drawn on the layer of what is only waiting, under every attack. */
+	public var waits:Bool = false;
+	/** A shot not about to leave yet: it does not turn hitboxes to the danger color. */
+	public var calm:Bool = false;
 
 	public function new(kind:Int, x:Float, y:Float, w:Float = 0, h:Float = 0, r:Float = 0, angle:Float = 0) {
 		this.kind = kind;

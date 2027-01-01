@@ -10,7 +10,7 @@ class Draw {
 		for (shape in list) {
 			var piece = new Shape();
 			var g = piece.graphics;
-			var color:Int = shape.tap && tap != null ? tap : main;
+			var color:Int = shape.tint >= 0 ? shape.tint : (shape.tap && tap != null ? tap : main);
 			if (shape.kind == Shape2.CIRCLE) {
 				g.beginFill(color);
 				g.drawCircle(shape.x, shape.y, shape.r);

@@ -19,6 +19,13 @@ class Outline {
 			trace2(g, shape, pieces, part);
 	}
 
+	/** The whole outer edge of overlapping pieces, added to what `g` holds. */
+	public static function edges(g:Graphics, pieces:Array<Shape2>, color:Int):Void {
+		g.lineStyle(2, color);
+		for (shape in pieces)
+			trace2(g, shape, pieces, 1);
+	}
+
 	/** A third of the way to white. */
 	static function paler(color:Int):Int {
 		var red:Int = (color >> 16) & 0xFF;

@@ -2,9 +2,9 @@
   "id": "hitboxes_and_reach",
   "name": "Hitboxes and Reach",
   "description": "Shows the hitboxes and attack reach of heroes and enemies, and when a miniboss's attack will land.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "author": "Providence-Ghost",
-  "api": "1.5",
+  "api": "1.7",
   "drh": "21",
   "entry": "Main",
   "uses": ["extends"]

@@ -23,6 +23,12 @@ class Reach {
 	/** The attack of the Jungle, Cave and Devil Brutes. */
 	static inline final FART = "EN_FART_ATTACK";
 
+	/** How long before a shot leaves its lane takes the danger color: 5 frames at 24 a second, about 0.2 s. */
+	public static inline final SHOT_WARNING = 5;
+
+	/** The color of what is only waiting, set by Main. */
+	public var waitColor:Int = 0xFFD83D;
+
 	var facade:DBFacade;
 	var actor:ActorGameObject;
 	var out:Array<Shape2>;
@@ -74,7 +80,8 @@ class Reach {
 		var data:GMWeaponItem = weapon.weaponData;
 		scale = weapon.collisionScale();
 		var type:String = data.MasterType;
-		spawns = type == "HAMMER_TYPE";
+		// The Nova Staff's blast is followed too, should it come from a spawned actor.
+		spawns = type == "HAMMER_TYPE" || isNovaStaff(data);
 		shots = 1;
 		spread = 0;
 		shotRange = 0;
@@ -99,16 +106,53 @@ class Reach {
 		addAttack(mainAttack(data), true);
 		// A hit that lasts is listed at its start and at its end: once is enough.
 		out = unique(out);
+		// A charm has two circles, its hit and the wider one of its buff: only the smaller is shown.
+		if (type == "DRAGON_CHARM_TYPE")
+			out = smallest(out);
 		// The rune's pulse starts small and ends large: only how far it ends is shown.
 		if (constant == "HERO_FLAME_PULSE_RUNE")
 			out = largest(out);
+		// The Nova Staff's blast around the hero: always one circle, never more.
+		if (isNovaStaff(data))
+			out = oneCircle(out);
 		return out;
+	}
+
+	/** Nova Staffs only, the legendary Polaris included: the Arc and Blast Staffs are left out. */
+	static function isNovaStaff(data:GMWeaponItem):Bool {
+		var kind:String = (data.MasterType + " " + data.Constant).toUpperCase();
+		var names:String = (data.Constant + " " + data.ChargeAttack).toUpperCase();
+		return kind.indexOf("STAFF") >= 0 && names.indexOf("NOVA") >= 0;
+	}
+
+	/** The widest circle; if the blast has none (shots flying out), one around the hero as far as they go. */
+	static function oneCircle(list:Array<Shape2>):Array<Shape2> {
+		var found:Shape2 = null;
+		var far:Float = 0;
+		for (shape in list) {
+			var piece:Shape2 = shape;
+			far = Math.max(far, piece.extent());
+			if (piece.kind == Shape2.CIRCLE && (found == null || piece.r > found.r))
+				found = piece;
+		}
+		if (found != null)
+			return [found];
+		return far > 0 ? [new Shape2(Shape2.CIRCLE, 0, 0, 0, 0, far)] : [];
 	}
 
 	static function largest(list:Array<Shape2>):Array<Shape2> {
 		var found:Shape2 = null;
 		for (shape in list) {
 			if (found == null || shape.r > found.r)
+				found = shape;
+		}
+		return found == null ? list : [found];
+	}
+
+	static function smallest(list:Array<Shape2>):Array<Shape2> {
+		var found:Shape2 = null;
+		for (shape in list) {
+			if (found == null || shape.r < found.r)
 				found = shape;
 		}
 		return found == null ? list : [found];
@@ -124,6 +168,8 @@ class Reach {
 		var type:String = data.MasterType;
 		// Every hammer: Heavy Hammer, Heavier Hammer, War Mallet and Battle Hammer.
 		if (type == "SCROLL_TYPE" || type == "DRAGON_CHARM_TYPE" || type == "HAMMER_TYPE")
+			return true;
+		if (isNovaStaff(data))
 			return true;
 		var constant:String = data.Constant;
 		// Muramasa is the legendary Regular Katana.
@@ -271,7 +317,7 @@ class Reach {
 	 * enemy as the server moves it.
 	 */
 	public function readEnemy(enemy:ActorGameObject, attack:GMAttack, frames:Array<Dynamic>, heading:Float, frame:Int,
-			shotLength:Float):Array<Shape2> {
+			shotLength:Float, dropSpent:Bool):Array<Shape2> {
 		actor = enemy;
 		this.heading = heading;
 		sideways = false;
@@ -294,11 +340,14 @@ class Reach {
 			var at:Float = number(step.frame);
 			for (action in actions) {
 				var type:String = action.type;
-				if (type == "circleCollider" || type == "rectangleCollider")
-					addHit(action, 0, 0);
+				if (type == "circleCollider" || type == "rectangleCollider") {
+					// With `dropSpent`, an area that has already hit is left out.
+					if (!dropSpent || at + number(action.lifeTime) + SHOT_WARNING >= frame)
+						addHit(action, 0, 0);
+				}
 				// A shot not fired yet: once it is, its lane follows the shot itself.
 				else if (type == "projectile" && shotLength > 0 && at > frame)
-					addLane(action, attack, shotLength);
+					addLane(action, attack, shotLength, at - frame > SHOT_WARNING);
 			}
 		}
 		if (attack != null && attack.Constant == FART)
@@ -316,7 +365,7 @@ class Reach {
 	}
 
 	/** The first stretch of a shot an enemy is about to fire: a rectangle as wide as its hitbox. */
-	function addLane(action:Dynamic, attack:GMAttack, length:Float):Void {
+	function addLane(action:Dynamic, attack:GMAttack, length:Float, early:Bool):Void {
 		var projectile:GMProjectile = cast facade.gameMaster.projectileByConstant.itemFor(attack.Projectile);
 		if (projectile == null)
 			return;
@@ -332,6 +381,12 @@ class Reach {
 			var direction:Float = (heading + base + jitter) * Math.PI / 180;
 			out.push(new Shape2(Shape2.BOX, x + Math.cos(direction) * length / 2, y + Math.sin(direction) * length / 2,
 				length / 2, size, 0, direction));
+			if (early) {
+				var lane:Shape2 = out[out.length - 1];
+				lane.tint = waitColor;
+				lane.waits = true;
+				lane.calm = true;
+			}
 		}
 	}
 
@@ -401,6 +456,139 @@ class Reach {
 	}
 
 	/**
+	 * Where a floor trap hits: the areas and shots of its own attacks, the shots no longer than
+	 * `length`. A trap with no such data gets its own footprint, one shape across its middle.
+	 */
+	public function readTrap(trap:NPCGameObject, heading:Float, length:Float, explosive:Bool = false):Array<Shape2> {
+		actor = trap;
+		this.heading = heading;
+		closeOnly = false;
+		sideways = false;
+		// A barrel's blast may come from an actor it spawns.
+		spawns = explosive;
+		size = trap.actorData.scale;
+		shots = 1;
+		spread = 0;
+		shotRange = 0;
+		dashLength = 0;
+		dashTime = 0;
+		var weapon:WeaponGameObject = trap.currentWeapon;
+		scale = weapon != null ? weapon.collisionScale() : 1;
+		out = [];
+		var own:Map<String, Bool> = ownAttacks(trap);
+		if (own != null) {
+			for (constant in own.keys())
+				addAttack(constant, true);
+		}
+		// A barrel has no attack of its own: its blast is listed apart, as what it does when it dies.
+		if (explosive && trap.gmNpc != null) {
+			var data:Dynamic = row("Npc", trap.gmNpc.Constant);
+			if (data != null) {
+				var death:String = data.DeathAttack;
+				addAttack(death, true);
+			}
+		}
+		for (shape in out) {
+			var piece:Shape2 = shape;
+			if (piece.kind != Shape2.PATH || length <= 0)
+				continue;
+			var dx:Float = piece.w - piece.x;
+			var dy:Float = piece.h - piece.y;
+			var long:Float = Math.sqrt(dx * dx + dy * dy);
+			if (long > length) {
+				piece.w = piece.x + dx * length / long;
+				piece.h = piece.y + dy * length / long;
+			}
+		}
+		if (explosive) {
+			// Around the barrel itself, whatever offset the data gives: the middle of its own hitbox.
+			var bodies = trap.navCollisions;
+			var origin = trap.worldCenter;
+			var x:Float = bodies != null && bodies.length > 0 ? bodies[0].worldCenter.x - origin.x : 0;
+			var y:Float = bodies != null && bodies.length > 0 ? bodies[0].worldCenter.y - origin.y : 0;
+			for (shape in out) {
+				var piece:Shape2 = shape;
+				if (piece.kind != Shape2.PATH) {
+					piece.x = x;
+					piece.y = y;
+				}
+			}
+			return unique(out);
+		}
+		var found:Array<Shape2> = out.length > 0 ? unique(out) : footprint(trap);
+		center(trap, found);
+		return found;
+	}
+
+	/** The two posts furthest apart, as [x, y, x, y] from the trap's centre; null for a trap without two. */
+	public static function posts(trap:NPCGameObject):Array<Float> {
+		var bodies = trap.navCollisions;
+		if (bodies == null || bodies.length < 2)
+			return null;
+		var origin = trap.worldCenter;
+		var best:Float = 0;
+		var ends:Array<Float> = null;
+		for (i in 0...bodies.length) {
+			for (j in i + 1...bodies.length) {
+				var a = bodies[i].worldCenter;
+				var b = bodies[j].worldCenter;
+				var apart:Float = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+				var least:Float = Body.radius(bodies[i]) * 3;
+				if (apart > best && apart > least * least) {
+					best = apart;
+					ends = [a.x - origin.x, a.y - origin.y, b.x - origin.x, b.y - origin.y];
+				}
+			}
+		}
+		return ends;
+	}
+
+	/** A gate's area is slid along the line of its posts until it sits halfway between them. */
+	static function center(trap:NPCGameObject, list:Array<Shape2>):Void {
+		var ends:Array<Float> = posts(trap);
+		if (ends == null || list.length == 0)
+			return;
+		var x:Float = 0;
+		var y:Float = 0;
+		for (shape in list) {
+			var piece:Shape2 = shape;
+			// Shots go where they go.
+			if (piece.kind == Shape2.PATH)
+				return;
+			x += piece.x / list.length;
+			y += piece.y / list.length;
+		}
+		var dx:Float = ends[2] - ends[0];
+		var dy:Float = ends[3] - ends[1];
+		var shift:Float = (((ends[0] + ends[2]) / 2 - x) * dx + ((ends[1] + ends[3]) / 2 - y) * dy) / (dx * dx + dy * dy);
+		for (shape in list) {
+			var piece:Shape2 = shape;
+			piece.x = piece.x + dx * shift;
+			piece.y = piece.y + dy * shift;
+		}
+	}
+
+	/** Between the two ends of a trap made of two posts, or the circle of a trap made of one. */
+	static function footprint(trap:NPCGameObject):Array<Shape2> {
+		var bodies = trap.navCollisions;
+		if (bodies == null || bodies.length == 0)
+			return [];
+		var origin = trap.worldCenter;
+		var first = bodies[0].worldCenter;
+		var last = bodies[bodies.length - 1].worldCenter;
+		var radius:Float = Body.radius(bodies[0]);
+		var dx:Float = last.x - first.x;
+		var dy:Float = last.y - first.y;
+		var apart:Float = Math.sqrt(dx * dx + dy * dy);
+		var x:Float = (first.x + last.x) / 2 - origin.x;
+		var y:Float = (first.y + last.y) / 2 - origin.y;
+		if (apart <= radius * 2)
+			return [new Shape2(Shape2.CIRCLE, x, y, 0, 0, radius)];
+		// Only the way between the posts, not the posts themselves.
+		return [new Shape2(Shape2.BOX, x, y, apart / 2 - radius, radius, 0, Math.atan2(dy, dx))];
+	}
+
+	/**
 	 * Enemies share weapons that list more attacks than each of them uses: a Brute's club also holds
 	 * the long-range attack of the stronger Brutes. The enemy's own list is in the game's data,
 	 * `Attack1` and on, which the game does not copy to its `GMNpc`. Null when it has none.
@@ -429,6 +617,18 @@ class Reach {
 			}
 		}
 		return attackLists.get(npc);
+	}
+
+	/** A row of the game's data by its constant, for the debug log; null when there is none. */
+	public function row(table:String, constant:String):Dynamic {
+		var rows:Array<Dynamic> = Reflect.field(facade.gameMasterJson, table);
+		if (rows != null) {
+			for (entry in rows) {
+				if (entry.Constant == constant)
+					return entry;
+			}
+		}
+		return null;
 	}
 
 	static function friendlyAttack(attack:GMAttack):Bool {
