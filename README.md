@@ -19,4 +19,14 @@ See where attacks land, yours and the enemies'.
 **Reach: no backdash** (off by default) removes the Long Sword's backward dash dot.
 
 Made with Claude.
+
+![image alt]([https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/ec21fb539fb0aa9a8de43eba97358bc1d72a3276/images/preview.png](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/969f05a314e69326da43ca2d0d4f958e22de1ea2/images/Preview-1.png))
+![Preview 1](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/raw/main/images/Preview-1.png)
+
+![image alt]([https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/ec21fb539fb0aa9a8de43eba97358bc1d72a3276/images/preview.png](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/969f05a314e69326da43ca2d0d4f958e22de1ea2/images/Preview-1.png](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/969f05a314e69326da43ca2d0d4f958e22de1ea2/images/Preview-2.png)))
+![Preview 2](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/raw/main/images/Preview-2.png)
+
+![image alt]([https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/ec21fb539fb0aa9a8de43eba97358bc1d72a3276/images/preview.png](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/969f05a314e69326da43ca2d0d4f958e22de1ea2/images/Preview-1.png](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/blob/969f05a314e69326da43ca2d0d4f958e22de1ea2/images/Preview-3.png)))
+![Preview 3](https://github.com/Providence-ghost/DRH-Mod-Hitboxes-and-Reach/raw/main/images/Preview-3.png)
+
 <!-- /drh:show -->
